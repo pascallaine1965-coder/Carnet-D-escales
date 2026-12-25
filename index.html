@@ -32,6 +32,7 @@ p{color:var(--mute);font-size:.85rem;margin:6px 0 0}
 <section><h2>Les 3 choix</h2><div class="row" id="tabs" style="margin:0"></div><div id="opt"></div></section>
 <section><h2>Budget détaillé</h2><div id="budget"></div></section>
 <section><h2>Comparaison</h2><div id="cmp"></div><p>Les prix sont ceux que vous saisissez : l’application ne consulte pas les tarifs en direct.</p></section>
+<section><h2>Synthèse à envoyer</h2><button id="synth">Créer la synthèse</button><div id="sz" hidden><div class="row"><button id="shimg">Envoyer l’image</button><button id="shpdf">Envoyer le PDF</button><button id="dlpdf">Télécharger le PDF</button></div><p id="smsg"></p><img id="simg" alt="Synthèse des voyages" style="width:100%;margin-top:10px"></div></section>
 <div class="row"><button id="del">Supprimer cette destination</button></div>
 </main>
 <script>
@@ -77,5 +78,40 @@ let arm=0;
 document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
 if(b.dataset.d){S.i=+b.dataset.d;S.j=0}else if(b.dataset.j)S.j=+b.dataset.j;else if(b.id=='add'){S.list.push({...newD(),de:D().de,vers:'Rome',n:D().n});S.i=S.list.length-1;S.j=0}
 else if(b.id=='del'){if(!arm){arm=1;b.textContent='Toucher encore pour confirmer';setTimeout(()=>{arm=0;b.textContent='Supprimer cette destination'},3000);return}arm=0;b.textContent='Supprimer cette destination';S.list.splice(S.i,1);if(!S.list.length)S.list=[newD()];S.i=0;S.j=0}else return;all()});
+let FI,FP;
+const fr=s=>s?s.split('-').reverse().join('/'):'?';
+function draw(c){const g=c.getContext('2d');let y=0;
+const T=(t,x,size,col='#14213d',w=400,al='left')=>{g.font=`${w} ${size}px Barlow,sans-serif`;g.fillStyle=col;g.textAlign=al;g.fillText(t,x,y,al=='right'?420:1000)};
+g.fillStyle='#fff';g.fillRect(0,0,c.width,c.height);g.fillStyle='#ffcc1f';g.fillRect(0,0,1080,120);y=78;T('Carnet d’escales : mes voyages',40,50,'#14213d',700);
+g.save();g.translate(0,120);g.beginPath();g.rect(0,0,1080,1008);g.clip();g.scale(1.8,1.8);g.fillStyle='#bcd8ee';g.fillRect(0,0,600,560);
+const land=new Path2D(M.d);g.fillStyle='#fdfaf0';g.fill(land);g.strokeStyle='#aab6c8';g.lineWidth=.6;g.stroke(land);
+S.list.forEach((d,i)=>{const p=xy(C[d.de]),q=xy(C[d.vers]);g.strokeStyle='#e4572e';g.lineWidth=2.5;g.setLineDash([7,5]);g.beginPath();g.moveTo(...p);g.quadraticCurveTo((p[0]+q[0])/2,(p[1]+q[1])/2-50,...q);g.stroke();g.setLineDash([]);
+for(const[pt,t,col]of[[p,d.de,'#14213d'],[q,(i+1)+'. '+d.vers,'#e4572e']]){g.fillStyle=col;g.beginPath();g.arc(...pt,6,0,7);g.fill();g.font='600 15px Barlow,sans-serif';g.textAlign=pt[0]<90?'left':'center';g.strokeStyle='#fff';g.lineWidth=4;g.strokeText(t,pt[0],pt[1]+21);g.fillText(t,pt[0],pt[1]+21)}});g.restore();y=1150;
+S.list.forEach((d,i)=>{y+=50;T(`${i+1}. ${d.de} → ${d.vers}`,40,42,'#14213d',700);y+=40;
+let c1=0,s1=0;for(let k=0;k<d.n;k++){c1+=+d.bags[k]?.c||0;s1+=+d.bags[k]?.s||0}
+T(`Du ${fr(d.d1)} au ${fr(d.d2)}, ${nights(d)} nuits, ${d.n} pers. Bagages : ${c1} cabine, ${s1} soute`,40,27,'#5a6782');
+const R=d.o.map(o=>calc(d,o)),f=R.map((r,j)=>j).filter(j=>R[j].t>0),best=[...f].sort((a,b)=>R[a].t-R[b].t)[0];
+if(!f.length){y+=44;T('Budget à remplir',40,28)}
+for(const j of f){y+=44;const o=d.o[j],w=j==best?700:400;T(`Choix ${j+1} ${[o.nom,o.heb].filter(Boolean).join(', ').slice(0,40)}${j==best?' ★':''}`,40,29,'#14213d',w);T(`${eur(R[j].t)}  (${eur(R[j].t/d.n)} / pers.)`,1040,29,'#14213d',w,'right')}
+if(f.length){y+=48;T(`Détail du choix ${best+1}, le moins cher`,40,26,'#5a6782',600);for(const[n,v]of R[best].L)if(v){y+=36;T(n,70,26);T(eur(v),1040,26,'#14213d',400,'right')}}
+y+=24;g.fillStyle='#cfd8e6';g.fillRect(40,y,1000,2)});
+return y+40}
+function pdf(jpg,w,h){const H=(595*h/w).toFixed(2),enc=new TextEncoder(),parts=[],off=[];let len=0;
+const put=x=>{const b=typeof x=='string'?enc.encode(x):x;parts.push(b);len+=b.length};
+const obj=(n,t)=>{off[n]=len;put(`${n} 0 obj\n${t}\nendobj\n`)};
+const draw=`q 595 0 0 ${H} 0 0 cm /I Do Q`;
+put('%PDF-1.4\n');obj(1,'<</Type/Catalog/Pages 2 0 R>>');obj(2,'<</Type/Pages/Kids[3 0 R]/Count 1>>');
+obj(3,`<</Type/Page/Parent 2 0 R/MediaBox[0 0 595 ${H}]/Resources<</XObject<</I 4 0 R>>>>/Contents 5 0 R>>`);
+off[4]=len;put(`4 0 obj\n<</Type/XObject/Subtype/Image/Width ${w}/Height ${h}/ColorSpace/DeviceRGB/BitsPerComponent 8/Filter/DCTDecode/Length ${jpg.length}>>\nstream\n`);put(jpg);put('\nendstream\nendobj\n');
+obj(5,`<</Length ${draw.length}>>\nstream\n${draw}\nendstream`);const x=len;
+put('xref\n0 6\n0000000000 65535 f \n'+[1,2,3,4,5].map(n=>String(off[n]).padStart(10,'0')+' 00000 n \n').join('')+`trailer\n<</Size 6/Root 1 0 R>>\nstartxref\n${x}\n%%EOF`);
+return new File(parts,'mes-voyages.pdf',{type:'application/pdf'})}
+async function synth(){await document.fonts?.ready;const c=document.createElement('canvas');c.width=1080;c.height=1200+S.list.length*800;const h=draw(c);
+const o=document.createElement('canvas');o.width=1080;o.height=h;o.getContext('2d').drawImage(c,0,0);
+const url=o.toDataURL('image/jpeg',.9),jpg=Uint8Array.from(atob(url.split(',')[1]),x=>x.charCodeAt(0));
+FI=new File([jpg],'mes-voyages.jpg',{type:'image/jpeg'});FP=pdf(jpg,1080,h);$('simg').src=url;$('sz').hidden=false;$('smsg').textContent='Vous pouvez aussi faire une copie d’écran.'}
+function dl(f){const a=document.createElement('a');a.href=URL.createObjectURL(f);a.download=f.name;document.body.append(a);a.click();a.remove()}
+async function send(f){try{if(navigator.canShare?.({files:[f]}))await navigator.share({files:[f],title:'Mes voyages'});else dl(f)}catch(e){if(e.name!='AbortError')$('smsg').textContent='Envoi impossible ici : faites une copie d’écran.'}}
+$('synth').onclick=synth;$('shimg').onclick=()=>send(FI);$('shpdf').onclick=()=>send(FP);$('dlpdf').onclick=()=>dl(FP);
 $('land').setAttribute('d',M.d);all();
 </script><script>if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js')</script></body></html>
